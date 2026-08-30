@@ -1,17 +1,12 @@
 import { NavLink, Outlet } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
 
-const navItems = [
-  { to: '/dashboard', label: 'Vue d\u2019ensemble', icon: 'grid' },
-  { to: '/projects', label: 'Projets', icon: 'folder' },
-  { to: '/tasks', label: 'Mes tâches', icon: 'list' },
-]
-
 function Icon({ name, className }) {
   const paths = {
     grid: 'M4 5a1 1 0 011-1h4a1 1 0 011 1v4a1 1 0 01-1 1H5a1 1 0 01-1-1V5zm10 0a1 1 0 011-1h4a1 1 0 011 1v4a1 1 0 01-1 1h-4a1 1 0 01-1-1V5zM4 15a1 1 0 011-1h4a1 1 0 011 1v4a1 1 0 01-1 1H5a1 1 0 01-1-1v-4zm10 0a1 1 0 011-1h4a1 1 0 011 1v4a1 1 0 01-1 1h-4a1 1 0 01-1-1v-4z',
     folder: 'M3 7a2 2 0 012-2h4l2 2h8a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2V7z',
     list: 'M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01',
+    users: 'M17 20h5v-2a4 4 0 00-3-3.87M9 20H4v-2a4 4 0 013-3.87m6-4a4 4 0 10-8 0 4 4 0 008 0zm6 4a4 4 0 10-8 0 4 4 0 008 0z',
   }
   return (
     <svg className={className} fill="none" viewBox="0 0 24 24" stroke="currentColor">
@@ -22,6 +17,12 @@ function Icon({ name, className }) {
 
 export default function DashboardLayout() {
   const { user, logout } = useAuth()
+
+  const navItems = [
+    { to: '/dashboard', label: 'Tâches', icon: 'list' },
+    { to: '/projects', label: 'Projets', icon: 'folder' },
+    ...(user?.role === 'manager' ? [{ to: '/users', label: 'Utilisateurs', icon: 'users' }] : []),
+  ]
 
   return (
     <div className="min-h-screen bg-slate-50 flex">

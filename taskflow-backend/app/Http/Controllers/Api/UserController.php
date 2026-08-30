@@ -13,7 +13,24 @@ class UserController extends Controller
 {
     public function index(Request $request)
     {
-        return response()->json(User::with('project')->orderBy('name')->get());
+        $user = $request->user();
+
+        if ($user->isManager()) {
+            return response()->json(User::with('project')->orderBy('name')->get());
+        }
+
+        // A lead dev only needs to see the developers of their own project,
+        // e.g. to assign them a task.
+        if ($user->isLeadDev()) {
+            return response()->json(
+                User::where('project_id', $user->project_id)
+                    ->where('role', 'developpeur')
+                    ->orderBy('name')
+                    ->get()
+            );
+        }
+
+        return response()->json([], 403);
     }
 
     /**

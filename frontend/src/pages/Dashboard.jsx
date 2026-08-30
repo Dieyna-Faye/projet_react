@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import api from '../api/client'
 import TaskCard from '../components/TaskCard'
+import Modal from '../components/Modal'
 import { useAuth } from '../context/AuthContext'
 
 export default function Dashboard() {
@@ -8,8 +9,28 @@ export default function Dashboard() {
   const [tab, setTab] = useState('active')
   const [search, setSearch] = useState('')
   const [tasks, setTasks] = useState([])
+  const [projects, setProjects] = useState([])
+  const [developers, setDevelopers] = useState([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
+
+  const [showCreate, setShowCreate] = useState(false)
+  const [form, setForm] = useState({ project_id: '', title: '', description: '', start_date: '', assigned_to: '' })
+  const [saving, setSaving] = useState(false)
+  const [formError, setFormError] = useState('')
+
+  const [assignTarget, setAssignTarget] = useState(null)
+
+  const isLeadDev = user?.role === 'lead-developpeur'
+
+  function loadTasks() {
+    setLoading(true)
+    api
+      .get('/tasks', { params: { status: tab } })
+      .then(({ data }) => setTasks(data.data ?? data))
+      .catch(() => setError('Impossible de charger les tâches.'))
+      .finally(() => setLoading(false))
+  }
 
   useEffect(() => {
     let ignore = false
@@ -22,12 +43,47 @@ export default function Dashboard() {
     return () => { ignore = true }
   }, [tab])
 
+  useEffect(() => {
+    if (!isLeadDev) return
+    api.get('/projects').then(({ data }) => setProjects(data)).catch(() => {})
+    api.get('/users').then(({ data }) => setDevelopers(data)).catch(() => {})
+  }, [isLeadDev])
+
   async function handleTake(task) {
     try {
       await api.post(`/tasks/${task.id}/take`)
-      setTasks((prev) => prev.map((t) => (t.id === task.id ? { ...t, assigned_to: user.id } : t)))
+      loadTasks()
     } catch (err) {
       alert(err.response?.data?.message || 'Impossible de prendre cette tâche.')
+    }
+  }
+
+  async function handleCreateTask(e) {
+    e.preventDefault()
+    setFormError('')
+    setSaving(true)
+    try {
+      await api.post('/tasks', {
+        ...form,
+        assigned_to: form.assigned_to || null,
+      })
+      setShowCreate(false)
+      setForm({ project_id: '', title: '', description: '', start_date: '', assigned_to: '' })
+      loadTasks()
+    } catch (err) {
+      setFormError(err.response?.data?.message || 'Impossible de créer la tâche.')
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  async function handleAssign(devId) {
+    try {
+      await api.post(`/tasks/${assignTarget.id}/assign`, { user_id: devId })
+      setAssignTarget(null)
+      loadTasks()
+    } catch (err) {
+      alert(err.response?.data?.message || "Impossible d'assigner cette tâche.")
     }
   }
 
@@ -55,8 +111,11 @@ export default function Dashboard() {
             placeholder="Rechercher une tâche"
             className="px-4 py-2 rounded-lg border border-slate-200 text-sm w-64 focus:outline-none focus:ring-2 focus:ring-blue-600"
           />
-          {(user?.role === 'lead-developpeur') && (
-            <button className="bg-blue-600 hover:bg-blue-700 text-white text-sm font-medium px-4 py-2 rounded-lg">
+          {isLeadDev && (
+            <button
+              onClick={() => setShowCreate(true)}
+              className="bg-blue-600 hover:bg-blue-700 text-white text-sm font-medium px-4 py-2 rounded-lg"
+            >
               + Nouvelle tâche
             </button>
           )}
@@ -86,13 +145,83 @@ export default function Dashboard() {
       {!loading && !error && (
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
           {filtered.map((task, i) => (
-            <TaskCard key={task.id} task={task} index={i} onTake={!task.assigned_to ? handleTake : undefined} />
+            <TaskCard
+              key={task.id}
+              task={task}
+              index={i}
+              onTake={user?.role === 'developpeur' && !task.assigned_to ? handleTake : undefined}
+              onOpenMenu={isLeadDev ? () => setAssignTarget(task) : undefined}
+            />
           ))}
           {filtered.length === 0 && (
             <p className="text-sm text-slate-400 col-span-full">Aucune tâche pour le moment.</p>
           )}
         </div>
       )}
+
+      {/* Création de tâche (lead-dev) */}
+      <Modal open={showCreate} onClose={() => setShowCreate(false)} title="Nouvelle tâche">
+        <form onSubmit={handleCreateTask} className="space-y-4">
+          {formError && <div className="rounded-lg bg-red-50 text-red-600 text-sm px-4 py-3">{formError}</div>}
+          <div>
+            <label className="block text-sm font-medium text-slate-800 mb-1.5">Projet</label>
+            <select required value={form.project_id} onChange={(e) => setForm({ ...form, project_id: e.target.value })}
+              className="w-full px-4 py-2.5 rounded-lg border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-blue-600">
+              <option value="">Sélectionner...</option>
+              {projects.map((p) => (
+                <option key={p.id} value={p.id}>{p.name}</option>
+              ))}
+            </select>
+          </div>
+          <div>
+            <label className="block text-sm font-medium text-slate-800 mb-1.5">Titre</label>
+            <input required value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })}
+              className="w-full px-4 py-2.5 rounded-lg border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-blue-600" />
+          </div>
+          <div>
+            <label className="block text-sm font-medium text-slate-800 mb-1.5">Description</label>
+            <textarea value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })}
+              rows={3}
+              className="w-full px-4 py-2.5 rounded-lg border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-blue-600" />
+          </div>
+          <div>
+            <label className="block text-sm font-medium text-slate-800 mb-1.5">Date de démarrage</label>
+            <input type="date" required value={form.start_date} onChange={(e) => setForm({ ...form, start_date: e.target.value })}
+              className="w-full px-4 py-2.5 rounded-lg border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-blue-600" />
+          </div>
+          <div>
+            <label className="block text-sm font-medium text-slate-800 mb-1.5">Assigner à (optionnel)</label>
+            <select value={form.assigned_to} onChange={(e) => setForm({ ...form, assigned_to: e.target.value })}
+              className="w-full px-4 py-2.5 rounded-lg border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-blue-600">
+              <option value="">Laisser non assignée</option>
+              {developers.map((d) => (
+                <option key={d.id} value={d.id}>{d.name}</option>
+              ))}
+            </select>
+          </div>
+          <button disabled={saving} className="w-full bg-blue-600 hover:bg-blue-700 disabled:opacity-60 text-white font-medium rounded-lg py-2.5 text-sm">
+            {saving ? 'Création...' : 'Créer la tâche'}
+          </button>
+        </form>
+      </Modal>
+
+      {/* Assignation d'une tâche existante (lead-dev, via le menu "...") */}
+      <Modal open={!!assignTarget} onClose={() => setAssignTarget(null)} title={`Assigner : ${assignTarget?.title ?? ''}`}>
+        <div className="space-y-2">
+          {developers.length === 0 && (
+            <p className="text-sm text-slate-400">Aucun développeur dans ce projet.</p>
+          )}
+          {developers.map((d) => (
+            <button
+              key={d.id}
+              onClick={() => handleAssign(d.id)}
+              className="w-full text-left px-4 py-2.5 rounded-lg border border-slate-200 text-sm hover:bg-slate-50"
+            >
+              {d.name}
+            </button>
+          ))}
+        </div>
+      </Modal>
     </div>
   )
 }

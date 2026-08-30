@@ -16,9 +16,9 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::post('/logout', [AuthController::class, 'logout']);
     Route::post('/change-password', [AuthController::class, 'changePassword']);
 
-    // Users — manager only
+    // Users
+    Route::get('/users', [UserController::class, 'index'])->middleware('role:manager,lead-developpeur');
     Route::middleware('role:manager')->group(function () {
-        Route::get('/users', [UserController::class, 'index']);
         Route::post('/users', [UserController::class, 'store']);
         Route::patch('/users/{user}', [UserController::class, 'update']);
         Route::patch('/users/{user}/toggle-active', [UserController::class, 'toggleActive']);
